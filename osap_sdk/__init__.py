@@ -118,3 +118,26 @@ def sign_request_headers(agent_key: str, secret: str, raw_body: bytes) -> Dict[s
         "X-CaseZero-Nonce": nonce,
         "X-CaseZero-Signature": f"sha256={sig}",
     }
+
+
+from .client import (
+    ContainedError,
+    LockConflictError,
+    OSAPClient,
+    OSAPError,
+    RawShellForbiddenError,
+    StaleFenceError,
+)
+
+__all__ = [
+    "build_manifest",
+    "build_action_proposal",
+    "compute_manifest_fingerprint",
+    "sign_request_headers",
+    "OSAPClient",
+    "OSAPError",
+    "ContainedError",
+    "StaleFenceError",
+    "LockConflictError",
+    "RawShellForbiddenError",
+]

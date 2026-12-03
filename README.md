@@ -30,6 +30,12 @@ Zero-dependency Apache-2.0 Python SDK and drop-in sidecar shim for making any Su
    )
    ```
 
+## Run the 60-Second Split-Brain, Fencing & Kill-Switch Demo
+
+```bash
+python examples/live_split_brain_demo.py
+```
+
 ## Run the Drop-In Sidecar
 
 ```bash
