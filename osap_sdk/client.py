@@ -54,21 +54,26 @@ class OSAPClient:
         self.timeout_s = timeout_s
         self.contained = False
 
-    def _post(self, path: str, payload: Dict[str, Any]) -> Dict[str, Any]:
-        if self.contained:
+    def _request(self, method: str, path: str, payload: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+        if self.contained and method != "GET":
             raise ContainedError(403, "CONTAINED", "Agent already halted by kill-switch.")
-        raw = json.dumps(payload, separators=(",", ":")).encode("utf-8")
+        raw = json.dumps(payload, separators=(",", ":")).encode("utf-8") if payload is not None else b""
         if self.hmac_secret:
             headers = sign_request_headers(self.agent_key, self.hmac_secret, raw)
         elif self.oidc_bearer_token:
             headers = {
                 "Content-Type": "application/json",
                 "Authorization": f"Bearer {self.oidc_bearer_token}",
-                "X-CaseZero-Agent": self.agent_key,
+                "X-OSAP-Agent": self.agent_key,
             }
         else:
             raise ValueError("OSAPClient requires either hmac_secret or oidc_bearer_token (no shared API keys).")
-        req = urllib.request.Request(self.base_url + path, data=raw, headers=headers, method="POST")
+        req = urllib.request.Request(
+            self.base_url + path,
+            data=(raw if method != "GET" else None),
+            headers=headers,
+            method=method,
+        )
         try:
             with urllib.request.urlopen(req, timeout=self.timeout_s) as resp:
                 return json.loads(resp.read().decode("utf-8") or "{}")
@@ -86,8 +91,9 @@ class OSAPClient:
             raise OSAPError(exc.code, "OSAP_ERROR", body_txt) from exc
 
     def acquire_lease(self, resource_key: str, proposed_action: str, case_reference: str = "", lease_seconds: int = 90) -> Dict[str, Any]:
-        return self._post(
-            f"/agent-api/{self.tenant_id}/continuity-grid/locks/acquire",
+        return self._request(
+            "POST",
+            f"/osap/v1/{self.tenant_id}/leases/acquire",
             {
                 "agent_key": self.agent_key,
                 "resource_key": resource_key,
@@ -95,6 +101,13 @@ class OSAPClient:
                 "case_reference": case_reference,
                 "lease_seconds": lease_seconds,
             },
+        )
+
+    def release_lease(self, lock_id: str, *, promote_queued: bool = False) -> Dict[str, Any]:
+        return self._request(
+            "POST",
+            f"/osap/v1/{self.tenant_id}/leases/{lock_id}/release",
+            {"agent_key": self.agent_key, "promote_queued": bool(promote_queued)},
         )
 
     def propose_action(
@@ -118,7 +131,7 @@ class OSAPClient:
             case_reference=case_reference,
             stop_conditions=stop_conditions,
         )
-        return self._post(f"/agent-api/{self.tenant_id}/actions/propose", proposal)
+        return self._request("POST", f"/osap/v1/{self.tenant_id}/actions/propose", proposal)
 
     def submit_finding(
         self,
@@ -129,22 +142,22 @@ class OSAPClient:
         observations: Optional[List[str]] = None,
         vendor: str = "",
     ) -> Dict[str, Any]:
-        return self._post(
-            f"/agent-gateway/mcp/{self.tenant_id}",
+        return self._request(
+            "POST",
+            f"/osap/v1/{self.tenant_id}/findings",
             {
-                "jsonrpc": "2.0",
-                "id": "osap-finding-1",
-                "method": "tools/call",
-                "params": {
-                    "name": "casezero_submit_finding",
-                    "arguments": {
-                        "case_reference": case_reference,
-                        "agent_name": self.agent_key,
-                        "vendor": vendor,
-                        "summary": summary,
-                        "confidence": confidence,
-                        "evidence": [{"observation": o} for o in (observations or [])],
-                    },
-                },
+                "case_reference": case_reference,
+                "agent_key": self.agent_key,
+                "vendor": vendor,
+                "summary": summary,
+                "confidence": confidence,
+                "observations": list(observations or []),
+                "trust": "untrusted_external_agent_output",
             },
         )
+
+    def handoff_capsule(self, capsule: Dict[str, Any]) -> Dict[str, Any]:
+        return self._request("POST", f"/osap/v1/{self.tenant_id}/capsules/handoff", capsule)
+
+    def get_trust_receipt(self, case_reference: str) -> Dict[str, Any]:
+        return self._request("GET", f"/osap/v1/{self.tenant_id}/receipts/{case_reference}")

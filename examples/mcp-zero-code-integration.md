@@ -26,8 +26,10 @@ Point the agent's MCP client to your control plane (for example, CaseZero):
 
 ## Step 3: Instruct the Agent to Use Propose-Only Tools
 Once connected, the MCP server exposes standard OSAP governance tools automatically:
-- `casezero_submit_finding` (`osap.finding.submit`) — share typed observations, root cause, confidence, and evidence citations.
-- `casezero_propose_action` (`osap.action.propose`) — propose ONE bounded runner capability (e.g., `apps.restart_revision`, `aks.scale_deployment`) with `target_resource`, bounded `arguments`, `rationale`, and `rollback_plan`.
+- `osap_submit_finding` (`osap.finding.submit`) — share typed observations, root cause, confidence, and evidence citations.
+- `osap_propose_action` (`osap.action.propose`) — propose ONE bounded runner capability (e.g., `apps.restart_revision`, `aks.scale_deployment`) with `target_resource`, bounded `arguments`, `rationale`, and `rollback_plan`.
+- `osap_acquire_lease` (`osap.lease.acquire`) — acquire a serialized single-writer blast-radius lease with monotonic `fence_version`.
+- `osap_handoff_capsule` (`osap.capsule.handoff`) — yield a mid-incident Continuity Capsule for backup takeover.
 
 ## What the Control Plane Enforces Automatically
 1. Verifies `authenticated_caller == agent_key` and checks `target_resource` against `allowed_resources`.

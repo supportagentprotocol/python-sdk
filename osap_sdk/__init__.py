@@ -106,17 +106,54 @@ def build_action_proposal(
     }
 
 
+def build_continuity_capsule(
+    *,
+    case_reference: str,
+    from_agent_key: str,
+    to_agent_key: str,
+    resource_key: str,
+    fence_version_issued: int,
+    trigger_reason: str,
+    checked_evidence: List[str],
+    current_hypothesis: str,
+    actions_already_attempted: Optional[List[str]] = None,
+) -> Dict[str, Any]:
+    return {
+        "capsule_id": f"cap_{secrets.token_hex(8)}",
+        "case_reference": case_reference,
+        "from_agent_key": from_agent_key,
+        "to_agent_key": to_agent_key,
+        "resource_key": resource_key,
+        "fence_version_issued": int(fence_version_issued),
+        "trigger_reason": trigger_reason,
+        "checked_evidence": list(checked_evidence),
+        "actions_already_attempted": list(actions_already_attempted or []),
+        "current_hypothesis": current_hypothesis,
+        "must_verify_before_write": True,
+    }
+
+
+def verify_trust_receipt_hash(receipt: Dict[str, Any]) -> bool:
+    """Verify the SHA-256 tamper-evidence digest of an osap.receipt.v1 envelope."""
+    expected = str(receipt.get("receipt_sha256") or "").strip().lower()
+    if len(expected) != 64:
+        return False
+    core = {k: v for k, v in receipt.items() if k != "receipt_sha256"}
+    calc = hashlib.sha256(json.dumps(core, sort_keys=True, default=str).encode("utf-8")).hexdigest()
+    return hmac.compare_digest(expected, calc)
+
+
 def sign_request_headers(agent_key: str, secret: str, raw_body: bytes) -> Dict[str, str]:
-    """Generate per-agent OSAP HMAC-SHA256 headers with timestamp & replay nonce."""
+    """Generate vendor-neutral per-agent OSAP HMAC-SHA256 headers with timestamp & replay nonce."""
     ts = str(int(time.time()))
     nonce = secrets.token_hex(12)
     sig = hmac.new(secret.encode("utf-8"), ts.encode("utf-8") + b"." + raw_body, hashlib.sha256).hexdigest()
     return {
         "Content-Type": "application/json",
-        "X-CaseZero-Agent": agent_key,
-        "X-CaseZero-Timestamp": ts,
-        "X-CaseZero-Nonce": nonce,
-        "X-CaseZero-Signature": f"sha256={sig}",
+        "X-OSAP-Agent": agent_key,
+        "X-OSAP-Timestamp": ts,
+        "X-OSAP-Nonce": nonce,
+        "X-OSAP-Signature": f"sha256={sig}",
     }
 
 
@@ -132,7 +169,9 @@ from .client import (
 __all__ = [
     "build_manifest",
     "build_action_proposal",
+    "build_continuity_capsule",
     "compute_manifest_fingerprint",
+    "verify_trust_receipt_hash",
     "sign_request_headers",
     "OSAPClient",
     "OSAPError",
