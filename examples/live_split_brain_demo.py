@@ -88,7 +88,7 @@ class InMemoryOSAPControlPlane:
             "outcome_code": "OK",
             "executed_as_approver_obo": approver_obo,
             "fence_version": fence_version,
-            "rollback_token": "rbtok_9f8e7d6c5b4a",
+            "rollback_token": "rb_tok_9f8e7d6c5b4a",
         }
 
 
@@ -122,7 +122,7 @@ def main() -> None:
     ))
     print(f"5) Agent A valid proposal -> HTTP {sc} status={prop['status']} self_approval={prop['self_approval_permitted']}")
 
-    cap = cp.contain_and_handoff("orders-sre", "casezero.backup-sre", "orders-api")
+    cap = cp.contain_and_handoff("orders-sre", "contoso.backup-sre", "orders-api")
     print(f"6) Kill-switch + Continuity Capsule -> handed to {cap['to_agent_key']} with fence_version={cap['fence_version_issued']}")
 
     sc, stale = cp.runner_execute("orders-api", fence_version=1, approver_obo="jane.smith@contoso.com")

@@ -6,14 +6,14 @@ Any Support or SRE AI agent that supports **Model Context Protocol (MCP)** — i
 Remove production write roles (Azure Contributor, AWS write IAM, Kubernetes cluster-admin) from the external agent's identity. Leave it with **read-only telemetry access** only.
 
 ## Step 2: Connect the Agent to Your OSAP Control Plane MCP Endpoint
-Point the agent's MCP client to your control plane (for example, CaseZero):
+Point the agent's MCP client to your control plane's Streamable HTTP MCP endpoint:
 
 ```json
 {
   "mcpServers": {
     "osap-control-plane": {
       "transport": "streamable-http",
-      "url": "https://<control-plane.example.com>/agent-gateway/mcp/<tenant-id>",
+      "url": "https://<control-plane.example.com>/osap/v1/<tenant-id>/mcp",
       "headers": {
         "Authorization": "Bearer <per-agent-oidc-workload-jwt>"
       }
@@ -37,5 +37,5 @@ Once connected over **Streamable HTTP MCP** (`Mcp-Session-Id` session tracking, 
 1. Verifies `authenticated_caller == agent_key` and checks `target_resource` against `allowed_resources`.
 2. Rejects any raw shell/CLI string (`403 RAW_SHELL_FORBIDDEN`) and any prompt-injection attempt (`403 PROMPT_INJECTION_BLOCKED`).
 3. Acquires a serialized single-writer blast-radius lock and monotonic **`fence_version`** (and enforces lease continuity at approval time).
-4. Binds a single-use per-action grant over `(capability, target_resource, arguments_sha256)` in **`pending_approval`** (`self_approval_permitted: false`) for Human Step-Up OBO approval (or a database-verified bounded Autonomy Policy).
+4. Binds a single-use per-action grant over `(capability, target_resource, arguments_sha256)` in **`pending_approval`** (`self_approval_permitted: false`) for human approval (or an active, bounded tenant approval policy).
 5. Executes inside the customer cloud via the **Customer-Hosted Pull Runner**, captures a deterministic `rollback_token`, runs **independent recovery verification**, and seals a **tamper-evident SHA-256 CISO Trust Receipt**.
