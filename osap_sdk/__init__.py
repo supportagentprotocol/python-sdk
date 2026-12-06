@@ -133,6 +133,16 @@ def build_continuity_capsule(
     }
 
 
+def canonical_arguments_json(arguments: Optional[Dict[str, Any]]) -> str:
+    """Canonical compact sorted-key JSON used for per-action argument binding across SDKs."""
+    return json.dumps(arguments if isinstance(arguments, dict) else {}, sort_keys=True, separators=(",", ":"), default=str)
+
+
+def arguments_sha256(arguments: Optional[Dict[str, Any]]) -> str:
+    """Normative OSAP v1.0 Section 3.4 lowercase hex SHA-256 of canonical proposal arguments."""
+    return hashlib.sha256(canonical_arguments_json(arguments).encode("utf-8")).hexdigest()
+
+
 def verify_trust_receipt_hash(receipt: Dict[str, Any]) -> bool:
     """Verify the SHA-256 tamper-evidence digest of an osap.receipt.v1 envelope."""
     expected = str(receipt.get("receipt_sha256") or "").strip().lower()
@@ -171,6 +181,8 @@ __all__ = [
     "build_action_proposal",
     "build_continuity_capsule",
     "compute_manifest_fingerprint",
+    "canonical_arguments_json",
+    "arguments_sha256",
     "verify_trust_receipt_hash",
     "sign_request_headers",
     "OSAPClient",

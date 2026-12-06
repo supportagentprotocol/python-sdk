@@ -18,8 +18,11 @@ import hmac
 import json
 import os
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from typing import Any, Dict
+
+MAX_CLOCK_SKEW_SECONDS = 300
 
 
 def _compute_fp(m: Dict[str, Any]) -> str:
@@ -46,7 +49,7 @@ def build_manifest() -> Dict[str, Any]:
         "agent_id": os.getenv("OSAP_AGENT_ID", "contoso.legacy-sre-bot"),
         "agent_name": os.getenv("OSAP_AGENT_NAME", "legacy-sre-bot"),
         "vendor": os.getenv("OSAP_VENDOR", "Contoso Platform"),
-        "provider": "custom_sidecar",
+        "provider": os.getenv("OSAP_PROVIDER", "webhook_rest"),
         "agent_version": os.getenv("OSAP_AGENT_VERSION", "1.0.0"),
         "endpoint": os.getenv("OSAP_ENDPOINT", "https://sre-bot.contoso.com"),
         "auth_mode": os.getenv("OSAP_AUTH_MODE", "per_agent_hmac"),
@@ -65,6 +68,39 @@ def build_manifest() -> Dict[str, Any]:
 _STATE_LOCK = threading.Lock()
 _CONTAINED = False
 _CONTAIN_REASON = ""
+_SEEN_NONCES: Dict[str, float] = {}
+
+
+def verify_timed_contain_signature(headers: Dict[str, str], body: bytes, secret: bytes, now: float | None = None) -> tuple[bool, str]:
+    """Verify timed OSAP HMAC-SHA256 (<timestamp>.<body>) with skew window and replay nonce protection."""
+    if not secret:
+        return False, "AUTH_REQUIRED"
+    ts_str = str(headers.get("X-OSAP-Timestamp") or headers.get("x-osap-timestamp") or "").strip()
+    nonce = str(headers.get("X-OSAP-Nonce") or headers.get("x-osap-nonce") or "").strip()
+    sig = str(headers.get("X-OSAP-Signature") or headers.get("x-osap-signature") or "").strip()
+    if sig.lower().startswith("sha256="):
+        sig = sig[7:].strip()
+    if not ts_str or not sig:
+        return False, "TIMED_HMAC_REQUIRED"
+    try:
+        ts_val = float(ts_str)
+    except ValueError:
+        return False, "AUTH_REQUIRED"
+    cur = time.time() if now is None else now
+    if abs(cur - ts_val) > MAX_CLOCK_SKEW_SECONDS:
+        return False, "AUTH_REQUIRED"
+    expected = hmac.new(secret, ts_str.encode("utf-8") + b"." + body, hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(expected, sig.lower()):
+        return False, "AUTH_REQUIRED"
+    if nonce:
+        with _STATE_LOCK:
+            expired = [k for k, exp in _SEEN_NONCES.items() if exp <= cur]
+            for k in expired:
+                _SEEN_NONCES.pop(k, None)
+            if nonce in _SEEN_NONCES:
+                return False, "AUTH_REQUIRED"
+            _SEEN_NONCES[nonce] = cur + MAX_CLOCK_SKEW_SECONDS
+    return True, ""
 
 
 class OsapSidecarHandler(BaseHTTPRequestHandler):
@@ -91,9 +127,9 @@ class OsapSidecarHandler(BaseHTTPRequestHandler):
         body = self.rfile.read(min(length, 1_048_576))
         if self.path == "/osap/contain":
             secret = os.getenv("OSAP_CONTAIN_SECRET", "").encode("utf-8")
-            sig = str(self.headers.get("X-OSAP-Signature") or "").removeprefix("sha256=")
-            if not secret or not hmac.compare_digest(hmac.new(secret, body, hashlib.sha256).hexdigest(), sig.lower()):
-                self._send(401, {"error": "invalid_signature"})
+            ok_sig, err_code = verify_timed_contain_signature(dict(self.headers.items()), body, secret)
+            if not ok_sig:
+                self._send(401, {"error": err_code})
                 return
             data = json.loads(body.decode("utf-8") or "{}")
             global _CONTAINED, _CONTAIN_REASON

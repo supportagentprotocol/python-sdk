@@ -14,5 +14,5 @@ jobs:
         with:
           python-version: "3.12"
       - run: |
-          python -m py_compile osap_sdk/__init__.py osap_sdk/sidecar.py
+          python -m py_compile osap_sdk/__init__.py osap_sdk/client.py osap_sdk/sidecar.py
           python -m unittest discover -s tests -v

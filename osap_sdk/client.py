@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import urllib.error
+import urllib.parse
 import urllib.request
 from typing import Any, Dict, List, Optional
 
@@ -136,28 +137,36 @@ class OSAPClient:
     def submit_finding(
         self,
         *,
-        case_reference: str,
         summary: str,
+        case_reference: str = "",
+        target_resource: str = "",
         confidence: float = 0.8,
         observations: Optional[List[str]] = None,
         vendor: str = "",
     ) -> Dict[str, Any]:
-        return self._request(
-            "POST",
-            f"/osap/v1/{self.tenant_id}/findings",
-            {
-                "case_reference": case_reference,
-                "agent_key": self.agent_key,
-                "vendor": vendor,
-                "summary": summary,
-                "confidence": confidence,
-                "observations": list(observations or []),
-                "trust": "untrusted_external_agent_output",
-            },
-        )
+        if not case_reference and not target_resource:
+            raise ValueError("submit_finding requires case_reference or target_resource.")
+        payload: Dict[str, Any] = {
+            "agent_key": self.agent_key,
+            "vendor": vendor,
+            "summary": summary,
+            "confidence": confidence,
+            "observations": list(observations or []),
+            "trust": "untrusted_external_agent_output",
+        }
+        if case_reference:
+            payload["case_reference"] = case_reference
+        if target_resource:
+            payload["target_resource"] = target_resource
+        return self._request("POST", f"/osap/v1/{self.tenant_id}/findings", payload)
+
+    def get_case_context(self, case_reference: str, *, target_resource: str = "") -> Dict[str, Any]:
+        """Pull fail-closed egress-redacted case context and active Continuity Capsule (osap.case.context)."""
+        q = f"?target_resource={urllib.parse.quote(target_resource, safe='')}" if target_resource else ""
+        return self._request("GET", f"/osap/v1/{self.tenant_id}/cases/{urllib.parse.quote(case_reference, safe='')}/context{q}")
 
     def handoff_capsule(self, capsule: Dict[str, Any]) -> Dict[str, Any]:
         return self._request("POST", f"/osap/v1/{self.tenant_id}/capsules/handoff", capsule)
 
     def get_trust_receipt(self, case_reference: str) -> Dict[str, Any]:
-        return self._request("GET", f"/osap/v1/{self.tenant_id}/receipts/{case_reference}")
+        return self._request("GET", f"/osap/v1/{self.tenant_id}/receipts/{urllib.parse.quote(case_reference, safe='')}")

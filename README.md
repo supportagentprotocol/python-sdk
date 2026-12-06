@@ -7,7 +7,7 @@ Zero-dependency Apache-2.0 Python SDK and drop-in sidecar shim for making any Su
 1. **Zero-Code via MCP (5 minutes):** See [`examples/mcp-zero-code-integration.md`](examples/mcp-zero-code-integration.md) — works immediately for Traversal, Microsoft Foundry, AWS Bedrock, LangGraph, CrewAI, and Copilot Studio.
 2. **Python SDK / Drop-In Sidecar (30 minutes):**
    ```python
-   from osap_sdk import build_manifest, build_action_proposal, sign_request_headers
+   from osap_sdk import arguments_sha256, build_manifest, build_action_proposal, OSAPClient, sign_request_headers
 
    manifest = build_manifest(
        agent_id="contoso.orders-sre",
@@ -28,7 +28,10 @@ Zero-dependency Apache-2.0 Python SDK and drop-in sidecar shim for making any Su
        rationale="HTTP 503 worker_pool_wedged confirmed by live probe.",
        rollback_plan="Shift 100% traffic to prior healthy revision.",
    )
+   args_digest = arguments_sha256(proposal["arguments"])  # cross-language per-action binding digest
    ```
+
+   `OSAPClient` supports all 7 neutral wire operations (`acquire_lease`, `release_lease`, `submit_finding` by `case_reference` or `target_resource`, `get_case_context`, `propose_action`, `handoff_capsule`, and `get_trust_receipt`).
 
 ## Run the 60-Second Split-Brain, Fencing & Kill-Switch Demo
 
