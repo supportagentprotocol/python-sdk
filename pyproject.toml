@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "osap-sdk"
-version = "1.0.0"
+version = "1.1.0"
 description = "Zero-dependency Python SDK and sidecar shim for the Open Support Agent Protocol (OSAP v1.0)"
 readme = "README.md"
 license = {text = "Apache-2.0"}

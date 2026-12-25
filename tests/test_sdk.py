@@ -82,6 +82,50 @@ class TestOsapSdk(unittest.TestCase):
         self.assertFalse(ok2)
         self.assertEqual(err2, "AUTH_REQUIRED")
 
+    def test_client_waits_for_its_permit_and_ends_it(self):
+        from osap_sdk.client import OSAPClient, PermitError, may_change_now
+
+        cli = OSAPClient(base_url="https://control-plane.example.com", tenant_id="t1", agent_key="orders-sre", hmac_secret="sec")
+        opened = {"state": "open", "may_change_now": True, "until": "2999-01-01T00:00:00Z"}
+        answers, seen = [{"state": "waiting_for_approval", "may_change_now": False}, {"state": "opening", "may_change_now": False}, opened], []
+
+        def request(method, path, payload=None):
+            seen.append((method, path, payload))
+            return answers.pop(0) if method == "GET" else {"state": "closing", "may_change_now": False}
+
+        cli._request = request
+        self.assertEqual(cli.wait_for_permit("prm 1", sleep=lambda s: None), opened)
+        self.assertEqual([p for _, p, _ in seen], ["/osap/v1/t1/permits/prm%201?wait=20"] * 3)
+        cli.report_done("prm 1", "Restarted it.")
+        self.assertEqual(seen[-1], ("POST", "/osap/v1/t1/permits/prm%201/done", {"note": "Restarted it."}))
+        answers.append({"state": "refused", "may_change_now": False, "next": "A person refused it."})
+        with self.assertRaisesRegex(PermitError, "A person refused it"):
+            cli.wait_for_permit("prm 1", sleep=lambda s: None)
+        self.assertFalse(may_change_now({**opened, "until": "2020-01-01T00:00:00Z"}))
+        self.assertFalse(may_change_now({"state": "open", "may_change_now": True}))
+        self.assertFalse(may_change_now({**opened, "state": "closing"}))
+
+    def test_a_blocked_agent_halts_and_other_refusals_keep_their_code(self):
+        import io
+        import urllib.error
+        from unittest import mock
+
+        from osap_sdk.client import ContainedError, OSAPClient, OSAPError
+
+        cli = OSAPClient(base_url="https://control-plane.example.com", tenant_id="t1", agent_key="orders-sre", hmac_secret="sec")
+
+        def refuse(status, words):
+            body = json.dumps({"detail": words}).encode()
+            return mock.patch("urllib.request.urlopen", side_effect=urllib.error.HTTPError("u", status, "", {}, io.BytesIO(body)))
+
+        with refuse(409, "SERVICE_BUSY: Another agent has a permit for orders-api now."), self.assertRaises(OSAPError) as busy:
+            cli.permit_status("prm_1")
+        self.assertEqual((busy.exception.status_code, busy.exception.code), (409, "SERVICE_BUSY"))
+        self.assertFalse(cli.contained)
+        with refuse(403, "EXTERNAL_AGENT_BLOCKED: Agent status is 'quarantined'."), self.assertRaises(ContainedError):
+            cli.permit_status("prm_1")
+        self.assertTrue(cli.contained)
+
     def test_client_target_only_finding(self):
         import threading
         from http.server import BaseHTTPRequestHandler, HTTPServer

@@ -1,6 +1,6 @@
 # Support Agent Protocol — Python SDK & Sidecar (`osap-sdk`)
 
-Zero-dependency Apache-2.0 Python SDK and drop-in sidecar shim for making any Support or SRE AI agent **OSAP v1.0 Level 2 compliant** in minutes.
+Zero-dependency Apache-2.0 Python SDK and drop-in sidecar shim for making any Support or SRE AI agent **OSAP v1.1 Level 2 compliant** in minutes.
 
 ## Two Ways to Comply
 
@@ -30,7 +30,20 @@ Zero-dependency Apache-2.0 Python SDK and drop-in sidecar shim for making any Su
    )
    ```
 
-   `OSAPClient` supports the 6 agent-side wire operations (`acquire_lease`, `release_lease`, `submit_finding`, `propose_action`, `handoff_capsule`, and `get_trust_receipt`).
+   `OSAPClient` supports the agent-side wire operations `acquire_lease`, `release_lease`, `submit_finding`, `propose_action`, `permit_status`, `wait_for_permit`, `report_done`, `handoff_capsule`, and `get_trust_receipt`.
+
+## Make One Approved Change Yourself (v1.1)
+
+With a permit, your agent makes an approved change with its own tools. It has no write access before the approval and none afterwards.
+
+```python
+asked = client.propose_action(capability="permit.<from osap_list_capabilities>", target_resource="<exact name>", rationale="Its memory is full.", rollback_plan="None needed for a restart.")
+permit = client.wait_for_permit(asked["permit_id"])      # a person approves, then the access opens
+try:
+    restart_the_service(permit["target_resource"])       # exactly this change, and only until permit["until"]
+finally:
+    client.report_done(asked["permit_id"], "Restarted it.")   # the access closes at once
+```
 
 ## Run the Drop-In Sidecar
 

@@ -26,9 +26,10 @@ Point the agent's MCP client to your control plane's Streamable HTTP MCP endpoin
 
 ## Step 3: Instruct the Agent to Use Propose-Only Tools
 Once connected over **Streamable HTTP MCP**, the control plane exposes the canonical OSAP agent tools:
-- `osap_list_capabilities` — discover the exact allow-listed typed capabilities and JSON argument schemas approved for the workspace before proposing a change.
+- `osap_list_capabilities` — discover the exact allow-listed typed capabilities and JSON argument schemas approved for the workspace before proposing a change. It also answers a short service name with the exact one.
 - `osap_submit_finding` (`osap.finding.submit`) — share typed observations, root cause, confidence, and evidence citations (pass `case_reference` or `target_resource`).
 - `osap_propose_action` (`osap.action.propose`) — propose ONE bounded capability (e.g., `apps.restart_revision`, `aks.scale_deployment`) with `target_resource`, bounded `arguments`, `rationale`, and `rollback_plan`.
+- `osap_permit_status` and `osap_report_done` (v1.1, optional) — for a change that the agent makes itself with a permit. It changes nothing before `may_change_now` is `true`, makes only the approved change, and then reports that it is done.
 - `osap_acquire_lease` (`osap.lease.acquire`) — request a serialized single-writer lease with monotonic `fence_version`.
 - `osap_handoff_capsule` (`osap.capsule.handoff`) — yield a mid-incident Continuity Capsule if halted or stalled.
 
